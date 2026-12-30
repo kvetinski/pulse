@@ -57,6 +57,15 @@ PYTHONPYCACHEPREFIX="${python_cache}" \
   python3 -m unittest discover -s demo/tests -p 'test_*.py'
 PYTHONPYCACHEPREFIX="${python_cache}" \
   python3 -m unittest discover -s scripts/docker/tests -p 'test_*.py'
-docker compose --project-name pulse-demo --file demo/compose.yaml config --quiet
+docker compose --project-name pulse-demo --file demo/compose.yaml config --format json |
+  python3 -c '
+import json, sys
+
+services = json.load(sys.stdin)["services"]
+for name, service in services.items():
+    for port in service.get("ports", []):
+        if port.get("host_ip") != "127.0.0.1":
+            sys.exit(f"demo port must bind to loopback: {name} {port}")
+'
 
 echo "documented commands, paths, probes, and demo Compose configuration are valid"

@@ -37,8 +37,10 @@ unchanged. The clip shows excerpts from `make demo` at `8344473` with waits cut.
 
 **Before running**, install Make, Bash, Docker with Compose v2, Python 3 and
 `curl`. Rust and `protoc` run inside the image build. The demo uses its own
-[local target](demo/grpc-target/src/main.rs). Each run **clears the volumes of
-the fixed `pulse-demo` Compose project** and replaces the previous demo logs.
+[local target](demo/grpc-target/src/main.rs) and publishes all six host ports on
+`127.0.0.1`. Use a trusted host because the demo services use plaintext.
+Each run **clears the volumes of the fixed `pulse-demo` Compose project** and
+replaces the previous demo logs.
 
 ```bash
 make demo
