@@ -4,7 +4,7 @@ Pulse is an experimental distributed gRPC load testing engine built with Rust,
 Tokio, Kafka and Redis. It turns YAML scenarios into scheduled jobs, runs unary
 RPCs using protobuf descriptors and combines the measurements into run summaries.
 
-[Watch the 54-second demo](docs/media/pulse-demo.mp4) · [Run locally](#five-minute-local-demo) · [Failure semantics](#failure-semantics) · [Known limitations](#verified-limitations)
+[Watch the 54-second demo](docs/media/pulse-demo.mp4) · [Run locally](#five-minute-local-demo) · [Latency and memory](docs/benchmarks.md#local-observations) · [Failure semantics](#failure-semantics) · [Known limitations](#verified-limitations)
 
 ## Architecture
 
@@ -297,10 +297,13 @@ deterministic Tokio and contract tests, the runtime smoke benchmark, Compose syn
 descriptor generation, release consistency, and every Kubernetes render. Compose-backed
 Kafka/Redis tests remain separate because they start services.
 
-CI throughput thresholds are smoke checks on noisy runners, not capacity evidence.
-Historical measurements are retained without inventing improved numbers in
-[`docs/benchmarks.md`](docs/benchmarks.md), new claims must follow
-[`docs/evidence-policy.md`](docs/evidence-policy.md).
+Across [three local runs](docs/benchmarks.md#local-observations), healthy calls
+averaged 21.68–21.71 ms including the fixture's 20 ms delay. The two Pulse
+processes used at most 36.29 MiB of combined RSS in the samples. Each run
+lasted three minutes after warmup. [Recompute the results offline](docs/evidence/README.md#verify-offline).
+
+CI runs a separate no-op scheduling benchmark to catch severe regressions.
+New results should follow the [evidence policy](docs/evidence-policy.md).
 
 ## Verified limitations
 

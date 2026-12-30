@@ -53,6 +53,7 @@ if [[ -n "${missing_env}" ]]; then
 fi
 
 python3 scripts/docs/check_links.py
+(cd docs/evidence && sha256sum -c SHA256SUMS)
 PYTHONPYCACHEPREFIX="${python_cache}" \
   python3 -m unittest discover -s scripts/docs -p 'test_*.py'
 find demo scripts -type f -name '*.sh' -print0 | xargs -0 bash -n

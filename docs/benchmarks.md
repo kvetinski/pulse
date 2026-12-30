@@ -1,16 +1,76 @@
 # Benchmarks
 
-Last updated: 2026-03-02 12:46:08 UTC
+## Local observations
+
+On 2026-12-30 we ran the [recurring unary scenarios](../k8s/overlays/kind/scenarios.kind.yaml)
+on three fresh Docker Compose stacks at `8344473`. Each had two Pulse replicas
+and one [Echo target](../demo/grpc-target/src/main.rs) with a **20 ms delay**
+per call. These observations describe a low fixed load on one shared host.
+They cannot establish maximum throughput or production memory requirements.
+
+| Run and raw data | Healthy calls | Healthy errors | Calls/s | Mean latency | Median RSS | Max sampled RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](evidence/evidence-8344473.zip) | 1,068 | 0 | 5.93 | 21.70 ms | 35.75 MiB | 36.29 MiB |
+| [2](evidence/evidence-8344473-2.zip) | 1,087 | 0 | 6.04 | 21.71 ms | 35.91 MiB | 36.18 MiB |
+| [3](evidence/evidence-8344473-3.zip) | 1,098 | 0 | 6.10 | 21.68 ms | 35.29 MiB | 35.73 MiB |
+
+Each row covers 180 seconds after a 30-second warmup. RSS is the paired sum
+for **both Pulse processes**. Each run also recorded 12 deliberate
+`UNAVAILABLE` responses in a separate scenario, excluded from healthy latency.
+[Verify the archives or repeat the workload](evidence/README.md).
+
+### Reading the results
+
+- **Load.** `KindUnaryHealthySoak` schedules 12 scenario starts/s across two
+  slices for five seconds every ten seconds, with a concurrency limit of four.
+  Each scenario has one RPC. The observed rate includes idle intervals and
+  depends on where slices fall relative to the sample boundaries.
+- **Latency.** [The timer](../src/application/runner.rs) includes the target
+  response and excludes Kafka queueing, dispatch and offset settlement. Divide
+  the sum of healthy duration deltas by the sum of healthy count deltas across
+  both replicas. Across runs the means ranged from 21.68 to 21.71 ms. In each run,
+  **p50, p95 and p99 all fell in the same interval, above 10 ms and at most
+  25 ms**. Every successful observation fell in that [histogram bucket](../src/infrastructure/metrics/mod.rs).
+  The data cannot resolve finer differences between those percentiles.
+- **Memory.** We read each Pulse process's resident set size from `/proc/1/status`
+  every two seconds, then added the two readings at each of 90 sample times.
+  This excludes the broker, Redis, target and Prometheus. RSS can double-count
+  shared pages and polling can miss brief peaks. The maximum sampled
+  sum ranged from 35.73 to 36.29 MiB across runs. Three minutes per run cannot
+  establish long-term memory stability.
+- **Environment.** Rust 1.88.0 release builds on Linux 6.8.0-155-generic,
+  Ryzen 7 5800H, 16 logical CPUs, 15.0 GiB RAM, Docker 20.10.14 and Compose
+  2.3.3. All runs used the same local image IDs and inputs. No containers
+  restarted during measurement. One earlier interrupted capture was discarded.
+- **Completeness.** Target logs agree with the measured counts in each
+  one-minute interval. From startup through measurement end, each stack
+  exported 30 distinct scheduled windows with all slices accounted for.
+  All three DLQ exports were empty. We read the Kafka topics one at a time
+  while new work continued. Later windows appear in some exports, so the
+  full file lengths can differ. For example, run 3 exported 54 jobs and 56
+  results. The two additional results belong to a window scheduled after
+  the final sample.
+
+### Evidence and scope
+
+The [evidence policy](evidence-policy.md) reserves controlled benchmark claims
+for a dedicated environment. Each archive includes the raw Prometheus responses,
+RSS samples, Kafka records, fixture logs, inputs, image IDs, scripts and checksums.
+The [CI report generator](../scripts/reliability/generate_ci_perf_artifacts.sh)
+uses synthetic inputs to test rendering. The no-op runner checks below exercise
+internal scheduling. Only the local observations above measure the Echo workload.
+
+## Historical observations from 2026-03-02
 
 > **Historical, incomplete evidence.** These measurements predate the current failure
 > model and evidence-bundle policy. Raw Prometheus responses, image digest, dirty state,
 > scenario/descriptor hashes, full dependency and target configuration, result
 > completeness, and failure timeline were not retained. They are useful context only
-> and are not authoritative capacity claims. See `docs/evidence-policy.md`.
+> and are not authoritative capacity claims. See the [evidence policy](evidence-policy.md).
 > The old account-service scenario definition was not retained. The path named below
 > now contains the repository-owned kind fixture and cannot reproduce these numbers.
 
-## Environment
+### Environment
 
 - Host OS: Linux 6.8.0-101-generic x86_64
 - CPU: AMD Ryzen 7 5800H (16 vCPU reported by `nproc`)
@@ -22,7 +82,7 @@ Last updated: 2026-03-02 12:46:08 UTC
   - server: `v1.29.2`
 - Pulse deployment mode for gRPC scenarios: Kubernetes (`k8s/overlays/kind/scenarios.kind.yaml`)
 
-## Method
+### Method
 
 - Source of truth for scenario throughput/latency/error:
   - Prometheus queries over a 1h window.
@@ -31,7 +91,7 @@ Last updated: 2026-03-02 12:46:08 UTC
 - Source of truth for runtime micro-benchmark:
   - `cargo run --release --bin pulse_bench --offline`.
 
-## Scenario Results
+### Scenario results
 
 Notes:
 - `QPS` below is scenario executions/sec (not raw request/sec).
@@ -57,6 +117,13 @@ Prometheus values used:
   - `p95_s_1h=0.0048000000000000004`
   - `p99_s_1h=0.00496`
   - `total_success_1h=54.203618571428564`
+
+### Historical build profile comparison
+
+The earlier no-op test measured 380.08 starts/s in the dev profile and
+390.62 starts/s in release (+2.77%). Both runs used the command below,
+omitting `--release` for the dev build. These two observations have no
+repeat measurements to quantify variance.
 
 ## Regression Thresholds
 
@@ -95,14 +162,13 @@ do not deploy Prometheus, and these values have not been revalidated as SLOs.
 
 The self-contained kind overlay now runs a different scenario and target. Its current
 CSV is a coarse operational smoke gate, chosen to catch missing traffic or severe
-regressions; it is not derived from the historical measurements above and is not a
-capacity claim.
+regressions. The historical measurements above use a different target.
 
 | Scenario | Throughput floor | p95 max | p99 max | Error rate max |
 |---|---:|---:|---:|---:|
 | kind: KindUnaryHealthySoak | `>= 1.0` scenario/s | `<= 250 ms` | `<= 500 ms` | `<= 1.0%` |
 
-Record a fresh evidence bundle before tightening or citing this guardrail:
+Record a fresh evidence bundle before tightening or citing this guardrail.
 
 ```bash
 make k8s-deploy-kind
@@ -110,22 +176,9 @@ make k8s-soak-chaos K8S_OVERLAY=kind SOAK_DURATION_SEC=1800
 make k8s-check-performance K8S_OVERLAY=kind PERF_WINDOW=30m
 ```
 
-## Before/After Optimization Delta
+## Run the smoke checks
 
-Optimization: run Pulse runtime workload in `--release` profile for benchmark runs.
-
-Benchmark command (same workload both runs):
-- `PULSE_BENCH_TOKEN_BUCKET_ITERATIONS=1000 PULSE_BENCH_RUNNER_ITERATIONS=20 cargo run --bin pulse_bench --offline`
-- `PULSE_BENCH_TOKEN_BUCKET_ITERATIONS=1000 PULSE_BENCH_RUNNER_ITERATIONS=20 cargo run --release --bin pulse_bench --offline`
-
-Result (`runner_noop` throughput):
-- Before (`dev`): `380.08 started/s`
-- After (`release`): `390.62 started/s`
-- Delta: `+2.77%`
-
-## Reproduce
-
-Runtime benchmark:
+Run the no-op benchmark after caching the Rust dependencies.
 
 ```bash
 PULSE_BENCH_TOKEN_BUCKET_ITERATIONS=1000 \
@@ -133,7 +186,7 @@ PULSE_BENCH_RUNNER_ITERATIONS=20 \
 cargo run --release --bin pulse_bench --offline
 ```
 
-Current kind fixture metrics snapshot (this does not reproduce the historical rows):
+Inspect the current kind fixture in an existing deployment.
 
 ```bash
 kubectl --context kind-account -n pulse-dev top pods -l app=pulse

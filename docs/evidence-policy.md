@@ -92,6 +92,8 @@ the names of redacted variables so the topology remains understandable.
 
 ## Historical Data
 
-Existing results in `docs/benchmarks.md` predate the complete bundle format. They are
-retained as historical observations, not rewritten or promoted. A new controlled run
-must produce a fresh bundle; improved numbers must never be inferred from code changes.
+The [March 2026 observations](benchmarks.md#historical-observations-from-2026-03-02)
+predate the complete bundle format. Preserve them as historical context. The
+[December 2026 runs](evidence/README.md) have separate, checksummed evidence
+and use a different target. Use a fresh bundle for each new run and keep the
+claim level tied to the recorded environment.
