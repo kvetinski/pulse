@@ -342,6 +342,10 @@ Historical measurements are retained without inventing improved numbers in
 
 ## Documentation map
 
+`make docs-validate` checks local Markdown links, images and heading anchors
+across tracked files. Stage new destinations so the check can see them.
+Test the five local HTTP links while the [demo](#five-minute-local-demo) is running.
+
 - [Architecture Decision Records](docs/adr/README.md): delivery, leases, fencing,
   dispatch recovery, retries, aggregation, rate distribution, and shutdown.
 - [Reliability testing](docs/reliability-testing.md): deterministic/fault test matrix

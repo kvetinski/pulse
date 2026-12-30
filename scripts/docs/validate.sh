@@ -52,6 +52,9 @@ if [[ -n "${missing_env}" ]]; then
   exit 1
 fi
 
+python3 scripts/docs/check_links.py
+PYTHONPYCACHEPREFIX="${python_cache}" \
+  python3 -m unittest discover -s scripts/docs -p 'test_*.py'
 find demo scripts -type f -name '*.sh' -print0 | xargs -0 bash -n
 PYTHONPYCACHEPREFIX="${python_cache}" \
   python3 -m unittest discover -s demo/tests -p 'test_*.py'
