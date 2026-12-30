@@ -7,3 +7,6 @@ artifacts
 *.local.md
 __pycache__
 *.py[cod]
+review/
+docs/media/
+docs/evidence/

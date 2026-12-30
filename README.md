@@ -4,7 +4,7 @@ Pulse is an experimental distributed gRPC load testing engine built with Rust,
 Tokio, Kafka and Redis. It turns YAML scenarios into scheduled jobs, runs unary
 RPCs using protobuf descriptors and combines the measurements into run summaries.
 
-[Run the demo](#five-minute-local-demo) · [Failure semantics](#failure-semantics) · [Known limitations](#verified-limitations)
+[Watch the 54-second demo](docs/media/pulse-demo.mp4) · [Run locally](#five-minute-local-demo) · [Failure semantics](#failure-semantics) · [Known limitations](#verified-limitations)
 
 ## Architecture
 
@@ -29,43 +29,44 @@ are safe to replay. Summary consumers should deduplicate by `(event_id, revision
 
 ## Five-minute local demo
 
-The demo is self-contained. One command quietly prepares the containers, then draws a
-two-replica topology and renders a chronological timestamped event ledger from the real
-Pulse and target logs. It shows which node became the fenced scheduler, which node consumed each
-Kafka partition/offset, where the gRPC failure occurred, when it occurred, and how it
-became measurement data without a load retry. Kafka contracts and per-node metrics then
-verify durable settlement, mergeable aggregation, and duplicate-result publication. It
-does not contact an external target or require the reviewer to operate Kafka and Redis.
+[Watch the captioned recording](docs/media/pulse-demo.mp4) (MP4, 1.3 MB).
+In this run, two replicas handled 24 successful calls and four intentional
+`UNAVAILABLE` responses. All three jobs settled without a retry or a dead letter.
+Replaying one result raised the duplicate counter and left both summaries
+unchanged. The clip shows excerpts from `make demo` at `8344473` with waits cut.
+
+**Before running**, install Make, Bash, Docker with Compose v2, Python 3 and
+`curl`. Rust and `protoc` run inside the image build. The demo uses its own
+[local target](demo/grpc-target/src/main.rs). Each run **clears the volumes of
+the fixed `pulse-demo` Compose project** and replaces the previous demo logs.
 
 ```bash
 make demo
 ```
 
-Cold image downloads can take a few minutes, but their output is captured under
-`artifacts/demo/` instead of obscuring the system story. On success, the terminal shows
-a compact evidence timeline like:
+Look for `PASS` after the duplicate replay check. The first build may take a few
+minutes. The stack stays up for inspection. Run `make demo-down` when finished.
+
+<details>
+<summary>Recorded output and local endpoints</summary>
+
+The terminal draws the topology and replays a timestamped log of dispatch,
+gRPC calls, results and source commits. Here are the key lines from the recording.
 
 ```text
-TOPOLOGY   two eligible Pulse replicas, Redis elects exactly one scheduler
-
-  pulse-demo-a  <== jobs/results ==> KAFKA <== jobs/results ==> pulse-demo-b
-       +<== leader fence / ledger / leases / aggregate ==> REDIS <==+
-        \--------------- unary gRPC --> TARGET <------------------/
-
-05:31:00.484Z  +08.292s  TARGET ERR grpc-target   DemoService/Echo returned UNAVAILABLE
-05:31:00.485Z  +08.293s  MEASURE   pulse-demo-b  classified target_status:Unavailable
-FAILURE    05:31:00.484Z..05:31:01.987Z at grpc-target / DemoService/Echo
 JOBS       Kafka records=3, logical jobs=3, identical copies=0
 RESULTS    Kafka records=3, logical results=3, identical copies=0
-SUMMARIES  Kafka records=..., logical summaries=2, identical copies=...
-SETTLE     logical jobs=3, physical deliveries=..., source commits=..., uncommitted=0
-POLICY     target failures caused automatic retries=0 and DLQ records=0
+SUMMARIES  Kafka records=4, logical summaries=2, identical copies=2
 RECOVERY   aggregate duplicate counter 0 -> 1 [ok]
-DEDUP      duplicate result publication created no logical summary/revision
+RESULTS    Kafka records=4, logical results=3, identical copies=1
+SETTLE     logical jobs=3, physical deliveries=3, source commits=3, uncommitted=0
+POLICY     target failures caused automatic retries=0 and DLQ records=0
 PASS       real target traffic, durable settlement and failure semantics verified
 ```
 
-The stack remains available for inspection:
+Physical record counts and worker placement can vary. The [verifier](demo/verify.sh)
+checks logical identities, summary revisions, consumer offsets and per-node
+metrics. The following addresses are available while the demo runs.
 
 - Pulse A readiness/metrics: <http://127.0.0.1:29090/health/ready>,
   <http://127.0.0.1:29090/metrics>
@@ -76,27 +77,24 @@ The stack remains available for inspection:
 - Kafka: `127.0.0.1:29092`
 - Redis: `127.0.0.1:26379`
 
-The machine-readable proof is retained under `artifacts/demo/`, including the raw
-timestamped runtime log, parsed event ledger, logical and physical Kafka
-job/result/summary contracts, both readiness snapshots, aggregator-group offsets,
-duplicate-injection counters, pre/post-injection summary snapshots, and separate per-node Prometheus
-snapshots. Worker placement is
-reported as observed log evidence, it is intentionally not claimed as a field in the
-version 2 Kafka result contract.
+Inspect `artifacts/demo/` for build output, runtime logs, the event ledger,
+physical and logical Kafka records, readiness and metrics snapshots, consumer
+offsets and the before/after replay evidence. Worker placement comes from logs
+and is absent from the version 2 Kafka result contract.
 
-```bash
-make demo-down
-```
+</details>
 
-Demo prerequisites are Docker with Compose, Python 3, and `curl`, Rust and `protoc` run
-inside the image build. Contributors can run `make doctor` to verify the pinned Rust
-1.88.0 toolchain (including rust-analyzer) and local `protoc` as well.
-The first image build can take a few minutes. `make demo` uses the fixed
-`pulse-demo` Compose project and clears only that demo's volumes before the run. Before
-creating either Compose network, Pulse deterministically selects an unused RFC1918 `/24`
-that does not overlap existing Docker networks or host routes, and reuses the assigned
-subnet while the project is running. This also works when Docker's default address pool
-is exhausted. Set `PULSE_DOCKER_SUBNET` explicitly to override the selection.
+<details>
+<summary>Development prerequisites and network selection</summary>
+
+Run `make doctor` to check the demo prerequisites plus Rust 1.88.0, rust-analyzer
+and local `protoc`. Before creating either Compose network, Pulse chooses an
+unused RFC1918 `/24`, checking Docker networks and available host routes.
+It reuses the assigned subnet while the project is running. This also works
+when Docker's default address pool is exhausted. Set `PULSE_DOCKER_SUBNET`
+to override the selection.
+
+</details>
 
 ## Why the failure model matters
 
