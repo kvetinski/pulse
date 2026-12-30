@@ -1,27 +1,31 @@
 # Pulse
 
-Failure-aware distributed gRPC scenario engine in Rust, built around Tokio, Kafka, and
-Redis.
+Pulse is an experimental distributed gRPC load testing engine built with Rust,
+Tokio, Kafka and Redis. It turns YAML scenarios into scheduled jobs, runs unary
+RPCs using protobuf descriptors and combines the measurements into run summaries.
 
-Pulse turns a versioned YAML scenario into deterministic load slices, dispatches them
-through Kafka, coordinates fenced scheduling and renewable execution leases in Redis,
-executes dynamic unary gRPC calls from descriptor sets, and publishes durable per-slice
-measurements. The interesting part is not another protocol adapter: it is what happens
-at every Kafka/Redis/target crash boundary.
+[Run the demo](#five-minute-local-demo) · [Failure semantics](#failure-semantics) · [Known limitations](#verified-limitations)
 
-**Status:** experimental and production-oriented, with explicit limitations. Pulse is
-not described as production-grade.
+## Architecture
 
-**Delivery guarantee:**
+![One scheduler sends jobs through Kafka to workers. Workers call the gRPC target and publish results. Aggregators merge them in Redis and publish summaries to Kafka.](docs/media/architecture.png)
+
+Each replica can schedule, execute and aggregate work. Redis elects one active
+scheduler and tracks execution leases. When a target returns `UNAVAILABLE`,
+the worker records that failure as a measurement. The dotted paths handle
+retryable engine failures and dead letters.
+
+[Diagram source](docs/media/architecture.mmd) · [Job lifecycle](#job-lifecycle) · [Architecture decisions](docs/adr/README.md)
+
+## Delivery guarantee
 
 > At-least-once target execution with deterministic job identities, lease-based
 > duplicate suppression, durable terminal-event publication, and duplicate-tolerant
 > result aggregation.
 
-Pulse does **not** claim exactly-once target execution. An external gRPC side effect
-cannot be atomically committed with Kafka and Redis, a crash at that boundary can call
-the target again. Side-effecting targets need their own idempotency key or an explicit
-operator decision that replay is safe.
+A crash between a target call and durable settlement can repeat the call.
+Use target-side idempotency keys for side effects, or run only scenarios that
+are safe to replay. Summary consumers should deduplicate by `(event_id, revision)`.
 
 ## Five-minute local demo
 

@@ -1,0 +1,22 @@
+flowchart LR
+    plan["Scenario YAML<br/>+ descriptors"] --> sched("Scheduler<br/>one leader")
+    sched --> jobs[("Kafka<br/>jobs")]
+    jobs --> workers("Workers")
+    workers --> results[("Kafka<br/>results")]
+    results --> agg("Aggregators")
+    agg --> out[("Kafka<br/>summaries")]
+    workers <-->|"unary gRPC"| target["Target"]
+    workers -.->|"retry"| jobs
+    workers -.-> dlq[("Kafka<br/>dead letters")]
+    agg -.-> dlq
+    sched ---|"fence + ledger"| redis[("Redis")]
+    workers ---|"leases"| redis
+    redis ---|"dedupe + outbox"| agg
+    classDef role fill:#143447,stroke:#143447,color:#ffffff
+    classDef kafka fill:#e2efff,stroke:#4176a3,color:#143447
+    classDef store fill:#d0f7e6,stroke:#288267,color:#16392c
+    classDef edgeNode fill:#f7f8f9,stroke:#778491,color:#1e3549
+    class sched,workers,agg role
+    class jobs,results,out,dlq kafka
+    class redis store
+    class plan,target edgeNode
