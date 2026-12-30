@@ -10,12 +10,16 @@ RPCs using protobuf descriptors and combines the measurements into run summaries
 
 ![One scheduler sends jobs through Kafka to workers. Workers call the gRPC target and publish results. Aggregators merge them in Redis and publish summaries to Kafka.](docs/media/architecture.png)
 
-Each replica can schedule, execute and aggregate work. Redis elects one active
-scheduler and tracks execution leases. When a target returns `UNAVAILABLE`,
-the worker records that failure as a measurement. The dotted paths handle
-retryable engine failures and dead letters.
+[Full-size diagram](docs/media/architecture.png) · [Mermaid source](docs/media/architecture.mmd) · [Job lifecycle](#job-lifecycle) · [Architecture decisions](docs/adr/README.md)
 
-[Diagram source](docs/media/architecture.mmd) · [Job lifecycle](#job-lifecycle) · [Architecture decisions](docs/adr/README.md)
+Redis elects one scheduler to publish jobs to Kafka. Workers claim a lease
+in Redis, call the gRPC target and send results to Kafka. Aggregators merge
+the results in Redis and publish a summary for each run. Each Pulse replica
+can perform all three roles.
+
+When the target returns `UNAVAILABLE`, the worker records a failed measurement
+and sends it along the usual results path. The dotted arrows show how Pulse
+handles engine retries and dead letters.
 
 ## Delivery guarantee
 
@@ -345,17 +349,21 @@ New results should follow the [evidence policy](docs/evidence-policy.md).
 
 ## Documentation map
 
-`make docs-validate` checks local Markdown links, images and heading anchors
-across tracked files. Stage new destinations so the check can see them.
+`make docs-validate` checks local Markdown links, images, heading anchors
+and evidence archive checksums. Stage new destinations so the check can see them.
 Test the five local HTTP links while the [demo](#five-minute-local-demo) is running.
 
-- [Architecture Decision Records](docs/adr/README.md): delivery, leases, fencing,
-  dispatch recovery, retries, aggregation, rate distribution, and shutdown.
-- [Reliability testing](docs/reliability-testing.md): deterministic/fault test matrix
-  and data-plane chaos criteria.
-- [Compatibility policy](docs/compatibility.md): scenario/Kafka/config/metric surfaces.
-- [Rollout plan](docs/rollout-plan.md): fail-closed staged review gates.
-- [Evidence policy](docs/evidence-policy.md): required raw data and claim levels.
+- [Architecture decisions](docs/adr/README.md) explain delivery, leases,
+  fencing, dispatch recovery, retries, aggregation, rate distribution and shutdown.
+- [Reliability testing](docs/reliability-testing.md) lists fault scenarios
+  and the criteria for evaluating chaos tests.
+- The [compatibility policy](docs/compatibility.md) covers scenarios, Kafka
+  records, configuration and metrics.
+- The [rollout plan](docs/rollout-plan.md) lists checks for each deployment stage.
+- [Benchmarks](docs/benchmarks.md) and [raw evidence](docs/evidence/README.md)
+  cover latency, memory and how to repeat the measurements.
+- The [evidence policy](docs/evidence-policy.md) defines what to capture and
+  which claims the data supports.
 
 ## Release consistency
 
