@@ -11,8 +11,10 @@ examples and are not approval to expose a target to load.
 - Confirm the target host is allowlisted and obtain explicit owner approval for the
   load window.
 - Confirm target-side idempotency for any externally visible side effects.
-- Pre-create jobs/results/DLQ topics with reviewed partitions, replication, retention,
-  ACLs, and `min.insync.replicas`; keep Pulse topic management disabled.
+- Pre-create all four [Kafka topics](configuration.md#kafka) for jobs, results,
+  summaries and dead letters (DLQ). Review partitions, replication, retention,
+  ACLs and `min.insync.replicas`. Keep Pulse topic management disabled.
+  Readiness checks every topic and partition leader even if aggregation is disabled.
 - Provision externally managed Redis and Kafka. The kind/demo single-node resources
   are not a production dependency topology.
 - Resolve the documented Kafka/Redis TLS and authentication limitations before using
@@ -21,8 +23,9 @@ examples and are not approval to expose a target to load.
 
 ## Gate 1: Local Failure Semantics
 
-- Run `make demo` and verify the deterministic result assertion, health endpoints, and
-  metrics.
+- Run [the local demo](../README.md#five-minute-local-demo). Verify that the target
+  failures cause zero automatic retries, replay creates no new summary revision,
+  and both replicas expose readiness and metrics. Finish with `make demo-down`.
 - Run unit, paused-time, contract-compatibility, and Redis coordination tests.
 - Run Compose integration tests when Docker is available.
 - Record any unavailable check and its exact environmental reason.

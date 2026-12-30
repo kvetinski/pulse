@@ -80,8 +80,9 @@ Actions:
 1. Check the managed Kafka service, broker acknowledgements, partition leadership, and
    consumer lag. For kind only, inspect the demo broker:
    - `kubectl --context <ctx> -n <ns> logs deploy/kafka --tail=200`
-2. Check topic availability:
-   - `kubectl --context <ctx> -n <ns> exec deploy/kafka -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list`
+2. Check that the [configured topics](configuration.md#kafka) for jobs, results,
+   summaries and dead letters all have usable partitions. For kind, inspect their metadata.
+   - `kubectl --context <ctx> -n <ns> exec deploy/kafka -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe`
 3. If a broker restarted, watch consumer recovery and synchronous commit failures
    before manual restarts. A publication failure must leave the source unsettled.
 4. If Pulse readiness does not recover after Kafka, capture logs and restart workers:
@@ -130,18 +131,21 @@ Actions:
 4. Restore Redis. Expired execution leases allow redelivery recovery; duplicate target
    execution remains possible at the external-side-effect crash boundary.
 
-## 4) Target Service Saturation (Account)
+## 4) Target Service Saturation
 
 Symptoms:
 - Scenario failure ratio spikes.
 - Scenario duration p95/p99 increases significantly.
 
 Actions:
-1. Reduce load quickly:
-   - Lower `scenarios_per_sec` in scenario YAML and redeploy config.
-   - Or reduce pulse replicas temporarily.
-2. Validate account service health independently.
-3. Resume load gradually and watch p95 latency + error ratio.
+1. Identify the affected scenario and check the configured gRPC target independently.
+   The local demo and kind use `grpc-target`. Both deliberately exercise
+   `UNAVAILABLE` in a separate scenario. Check the healthy scenario
+   before treating the failure rate as saturation.
+2. If the target is overloaded, reduce `scenarios_per_sec` for subsequent windows.
+   [Finish active dispatch windows](#active-dispatch-window-rejects-a-changed-plan)
+   before changing the plan. Scaling down workers leaves the scheduled rate unchanged.
+3. Resume load gradually and watch p95 latency and error ratio.
 
 ## 5) DLQ Growth
 
@@ -256,7 +260,7 @@ Escalate immediately when any condition holds:
 Escalate to:
 1. Service owner on-call (Pulse)
 2. Platform/SRE on-call (cluster or network issues)
-3. Account service owner (target dependency issues)
+3. Owner of the configured gRPC target (target dependency issues)
 
 ## On-Call Checklist
 

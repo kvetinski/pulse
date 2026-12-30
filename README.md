@@ -246,10 +246,11 @@ variables and validation relationships.
 
 ## Health, shutdown, and operations
 
-Readiness requires parsed configuration, reachable Redis, Kafka producers and consumer,
-initialized scenarios, and an accepting worker. It becomes false as soon as shutdown
-drain begins. Liveness remains process/event-loop oriented so a dependency outage does
-not cause a restart loop by itself.
+Readiness requires parsed configuration, reachable Redis, usable partitions on
+all four [Kafka topics](docs/configuration.md#kafka), initialized producers and
+consumers, loaded scenarios and an accepting worker. It becomes false when shutdown
+drain begins. Liveness checks whether the process can answer, so dependency outages
+alone do not trigger a restart loop.
 
 Shutdown becomes unready, stops leadership/scheduling/intake, keeps bounded work alive
 for terminal settlement, drains to the configured deadline, relinquishes owned leases
@@ -303,16 +304,16 @@ Historical measurements are retained without inventing improved numbers in
 
 ## Verified limitations
 
-- Exactly-once target execution is impossible in the current architecture, duplicate
-  external side effects remain possible at cross-system crash boundaries.
+- Target calls can repeat after a crash. See the [failure model](docs/adr/ADR-0007-failure-model-and-delivery-semantics.md)
+  for the ordering of Kafka publication, Redis completion and offset commits.
 - Every leased terminal send attempt is Redis owner-checked immediately before Kafka
   publication, but that check and broker acknowledgement are not atomic. A process
   pause in the remaining interval can publish a deterministic stale output, Redis
   prevents its source commit, aggregation deduplicates results, and an orphan retry can
   add target traffic. Eliminating this requires a fenced execution outbox.
-- Summary publication is at least once: a crash after Kafka acknowledges a summary but
-  before Redis acknowledges its outbox revision may republish that deterministic
-  `event_id`/revision. Summary consumers must deduplicate those fields.
+- A crash after Kafka acknowledges a summary but before Redis acknowledges its
+  outbox revision may republish that revision. Consumers must deduplicate by
+  [event ID and revision](docs/compatibility.md#current-support-window).
 - There is no separate delayed-retry topic or broker-side delay. Retry intent and its
   `not_before_unix_ms` are durable in the normal Kafka jobs topic, while bounded local
   deferral can head-of-line block one processor (the independent bounded consumer pump
@@ -333,9 +334,9 @@ Historical measurements are retained without inventing improved numbers in
   rebalance, and the test proves a fresh group member receives and commits the
   redelivery. Full-runtime long-scenario rebalances, managed Kafka variants, and
   prolonged rebalance/chaos runs remain environment-specific evidence requirements.
-- Readiness does not yet expose per-scenario active-window fingerprint conflicts. A
-  changed plan is rejected rather than mixed into an existing window, operators must
-  restore the prior plan to finish that window using the runbook procedure.
+- Readiness can stay green when a changed plan conflicts with a retained dispatch
+  window. Pulse rejects the change. Follow the [plan recovery procedure](docs/runbook.md#active-dispatch-window-rejects-a-changed-plan)
+  to restore the prior plan and finish that window.
 - The kind/Compose brokers and Redis are deterministic demo fixtures, not HA or durable
   production dependencies.
 
